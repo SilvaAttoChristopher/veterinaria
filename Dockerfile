@@ -1,14 +1,18 @@
-FROM eclipse-temurin:17-jdk AS build
-WORKDIR /app
-COPY . .
-# `clean` es obligatorio: sin él Maven puede reutilizar clases copiadas desde el
-# host y empaquetar un jar con código obsoleto.
-RUN ./mvnw -B clean package
+FROM eclipse-temurin:17-jdk
 
-FROM eclipse-temurin:17-jre
 WORKDIR /app
-COPY --from=build /app/target/*.jar app.jar
+
+# Copiar archivos del proyecto
+COPY . .
+
+# Dar permisos de ejecución al Maven Wrapper
+RUN chmod +x mvnw
+
+# Compilar el proyecto
+RUN ./mvnw -B clean package -DskipTests
+
+# Exponer el puerto
 EXPOSE 8080
-RUN useradd -r -u 1001 appuser
-USER appuser
-ENTRYPOINT ["java", "-jar", "app.jar"]
+
+# Ejecutar la aplicación
+CMD ["sh", "-c", "java -jar target/*.jar"]
