@@ -134,7 +134,6 @@
             const cont = document.getElementById('tablaMascotas');
 
             if (lista.length === 0) {
-<<<<<<< HEAD
                 cont.innerHTML = '<p class="tw-p-6 tw-text-center tw-text-slate-500">No tienes mascotas registradas</p>';
                 return;
             }
@@ -189,42 +188,6 @@
             </div>`;
             }).join('')}
     `;
-=======
-                cont.innerHTML = '<p style="padding:24px;text-align:center;">No tienes mascotas registradas</p>';
-                return;
-            }
-
-            cont.innerHTML = `
-                <div class="tabla-mascotas-header">
-                    <span>NOMBRE DE LA MASCOTA</span>
-                    <span>ESPECIE / RAZA</span>
-                    <span>ESTADO</span>
-                    <span>ACCIONES</span>
-                </div>
-                ${lista.map(m => `
-                    <div class="fila-mascota">
-                        <div class="nombre-mascota-tabla">
-                            <div class="icono-mascota">
-                                <i class="bi bi-paw-fill"></i>
-                            </div>
-                            <strong>${escapar(m.nombre)}</strong>
-                        </div>
-                        <p>${escapar(m.especie)} / ${escapar(m.raza) || 'Sin raza'}</p>
-                        <div>
-                            <span class="estado-tabla ${estadoDe(m).clase}">${estadoDe(m).texto}</span>
-                        </div>
-                        <div class="acciones-mascota">
-                            <a href="/dashboard/mascota/${m.idMascota}" class="btn-tabla-secundario">
-                                detalles
-                            </a>
-                            <a href="/dashboard/editar-mascota/${m.idMascota}" class="btn-tabla-principal">
-                                Editar
-                            </a>
-                        </div>
-                    </div>
-                `).join('')}
-            `;
->>>>>>> 6582a7a9a168f0ff5c55c940757fb2b6066936a1
         }
 
         async function eliminarMascota(id, nombre) {

@@ -1,13 +1,5 @@
 package com.example.veterinaria.service;
 
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
-
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpStatus;
-import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
-
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -18,6 +10,14 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 @Service
 public class ChatbotService {
@@ -31,20 +31,12 @@ public class ChatbotService {
             .build();
 
     private static final String INSTRUCCIONES = """
-<<<<<<< HEAD
-        Eres el asistente virtual de CiruVet, una aplicación web veterinaria.
-=======
         Eres el asistente virtual de Vetweb, una aplicación web veterinaria.
->>>>>>> 6582a7a9a168f0ff5c55c940757fb2b6066936a1
 
         Responde siempre en español, con claridad, amabilidad y de forma concisa.
 
         Puedes:
-<<<<<<< HEAD
-        - Explicar cómo utilizar las funciones de CiruVet.
-=======
         - Explicar cómo utilizar las funciones de Vetweb.
->>>>>>> 6582a7a9a168f0ff5c55c940757fb2b6066936a1
         - Responder preguntas generales sobre el cuidado responsable
           de perros, gatos y otras mascotas.
         - Orientar al usuario para encontrar las secciones del sistema.

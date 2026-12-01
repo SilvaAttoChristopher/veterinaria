@@ -96,10 +96,7 @@ public class WebSecurityConfig {
                         .anyRequest().permitAll()
                 )
                 .formLogin(form -> form
-<<<<<<< HEAD
                         .loginPage("/login")
-=======
->>>>>>> 6582a7a9a168f0ff5c55c940757fb2b6066936a1
                         .loginProcessingUrl("/api/auth/login")
                         .usernameParameter("username")
                         .passwordParameter("password")
@@ -137,12 +134,8 @@ public class WebSecurityConfig {
                             if (request.getRequestURI().startsWith("/api/")) {
                                 json(response, 401, "{\"mensaje\":\"No autenticado\"}");
                             } else {
-<<<<<<< HEAD
                                 // Redirige a la página de inicio de sesión
                                 response.sendRedirect("/login");
-=======
-                                response.sendRedirect("/?login=true");
->>>>>>> 6582a7a9a168f0ff5c55c940757fb2b6066936a1
                             }
                         })
                         .accessDeniedHandler((request, response, deniedException) -> {
