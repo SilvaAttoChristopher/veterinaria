@@ -9,7 +9,7 @@ COPY . .
 RUN chmod +x mvnw
 
 # Compilar el proyecto
-RUN ./mvnw -B clean package -DskipTests
+RUN ./mvnw -B clean package -Dmaven.test.skip=true
 
 # Exponer el puerto
 EXPOSE 8080
