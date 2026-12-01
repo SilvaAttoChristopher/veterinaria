@@ -38,7 +38,7 @@ public class WebSecurityConfig {
                 )
                 .authorizeHttpRequests(auth -> auth
                         /* ---------------- públicas ---------------- */
-                        .requestMatchers("/", "/staff", "/index.html", "/favicon.ico").permitAll()
+                        .requestMatchers("/staff", "/index.html", "/favicon.ico","/").permitAll()
                         .requestMatchers(HttpMethod.GET, "/login", "/register").permitAll()
                         .requestMatchers("/css/**", "/js/**", "/imagenes/**", "/pages/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/registro").permitAll()
