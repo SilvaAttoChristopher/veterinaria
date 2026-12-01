@@ -14,6 +14,8 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -47,6 +49,8 @@ public class CulqiService {
     public static final String ESTADO_EXPIRADA = "expired";
 
     private static final String API_BASE = "https://api.culqi.com/v2";
+
+    private static final Logger log = LoggerFactory.getLogger(CulqiService.class);
 
     @Value("${culqi.api-key:}")
     private String apiKey;
@@ -208,6 +212,9 @@ public class CulqiService {
         }
 
         try {
+            String cuerpoJson = mapper.writeValueAsString(cuerpo);
+            log.debug("Culqi {} {} -> {}", metodo, API_BASE + path, cuerpoJson);
+
             HttpResponse<String> respuesta = httpClient.send(
                     peticion.build(), HttpResponse.BodyHandlers.ofString());
 
@@ -216,7 +223,10 @@ public class CulqiService {
                     : mapper.readTree(respuesta.body());
 
             if (respuesta.statusCode() < 200 || respuesta.statusCode() >= 300) {
-                throw new CulqiException(mensajeDeError(json, respuesta.statusCode()));
+                String mensaje = mensajeDeError(json, respuesta.statusCode());
+                log.error("Culqi rechazó {} {} (HTTP {}): {} | respuesta: {}",
+                        metodo, API_BASE + path, respuesta.statusCode(), mensaje, respuesta.body());
+                throw new CulqiException(mensaje);
             }
             if (json == null) {
                 throw new CulqiException("Culqi no devolvio informacion");
@@ -226,6 +236,8 @@ public class CulqiService {
             Thread.currentThread().interrupt();
             throw new CulqiException("La consulta a Culqi fue interrumpida", e);
         } catch (IOException | IllegalArgumentException e) {
+            log.error("No se pudo conectar con Culqi ({} {}): {}", metodo, API_BASE + path,
+                    e.getMessage());
             throw new CulqiException("No se pudo conectar con Culqi", e);
         }
     }
