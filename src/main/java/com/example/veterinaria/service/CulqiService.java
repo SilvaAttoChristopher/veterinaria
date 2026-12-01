@@ -150,6 +150,11 @@ public class CulqiService {
         cuerpo.put("currency_code", MONEDA);
         cuerpo.put("description", recortar(descripcion, 80));
         cuerpo.put("order_number", recortar(orderNumber, 48));
+        /* Culqi debe dejar la orden en estado "created": el checkout es quien
+           la confirma (POST /v2/orders/confirm) al generar el QR. Sin esto la
+           orden nace "pending" y Culqi rechaza ese confirm con CNP0183
+           ("estado diferente de creación"). Verificado contra el API de prueba. */
+        cuerpo.put("confirm", false);
         if (vigencia != null) {
             cuerpo.put("expiration_date", Instant.now().plus(vigencia).getEpochSecond());
         }
