@@ -23,6 +23,7 @@ import com.example.veterinaria.repository.MascotaRepository;
 import com.example.veterinaria.repository.PagoRepository;
 import com.example.veterinaria.repository.ServicioRepository;
 import com.example.veterinaria.service.CitaService;
+import com.example.veterinaria.service.CulqiService;
 import com.example.veterinaria.service.NotificacionService;
 import com.example.veterinaria.service.PagoService;
 import com.example.veterinaria.service.StripeService;
@@ -57,6 +58,9 @@ class PagoServiceTest {
 
     @Mock
     private StripeService stripeService;
+
+    @Mock
+    private CulqiService culqiService;
 
     @InjectMocks
     private PagoService pagoService;
@@ -380,6 +384,181 @@ class PagoServiceTest {
         assertEquals(9999L, StripeService.montoCents(new BigDecimal("99.99")));
         assertEquals(4550L, StripeService.montoCents(new BigDecimal("45.5")));
         assertEquals(100L, StripeService.montoCents(new BigDecimal("1")));
+    }
+
+    // ------------------------------------------------------------ Yape QR (Culqi)
+
+    @Test
+    void crearOrdenCulqiReservaLaCitaYDevuelveLaOrden() {
+        Mascota mascota = mascotaConCliente(ID_MASCOTA, CLIENTE);
+        Servicio servicio = new Servicio("Consulta", new BigDecimal("80.00"));
+        servicio.setIdServicio(ID_SERVICIO);
+
+        Cita solicitud = citaNueva(mascota, servicio);
+        Cita guardada = citaNueva(mascota, servicio);
+        guardada.setIdCita(7L);
+
+        when(culqiService.configurado()).thenReturn(true);
+        when(mascotaRepository.findById(ID_MASCOTA)).thenReturn(Optional.of(mascota));
+        when(servicioRepository.findById(ID_SERVICIO)).thenReturn(Optional.of(servicio));
+        when(citaService.save(any(Cita.class))).thenReturn(guardada);
+        when(pagoRepository.findFirstByCitaIdCitaOrderByFechaCreacionDesc(7L))
+                .thenReturn(Optional.empty());
+        when(culqiService.crearOrden(any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(new CulqiService.OrdenInfo("ord_123", "pending"));
+        when(pagoRepository.save(any(Pago.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        PagoService.SesionPago resultado = pagoService.crearOrdenCulqi(solicitud, CLIENTE);
+
+        assertEquals("ord_123", resultado.sessionId());
+        assertNull(resultado.url()); /* No hay redirección: el QR va embebido. */
+        assertEquals(CulqiService.MONEDA, resultado.moneda());
+        assertEquals(new BigDecimal("80.00"), resultado.monto());
+
+        /* La cita se crea reservando el horario, nunca como programada. */
+        ArgumentCaptor<Cita> captor = ArgumentCaptor.forClass(Cita.class);
+        verify(citaService).save(captor.capture());
+        assertEquals(PagoService.CITA_PENDIENTE_PAGO, captor.getValue().getEstado());
+
+        ArgumentCaptor<Pago> pagoCaptor = ArgumentCaptor.forClass(Pago.class);
+        verify(pagoRepository).save(pagoCaptor.capture());
+        assertEquals(PagoService.PAGO_PENDIENTE, pagoCaptor.getValue().getEstado());
+        assertEquals("ord_123", pagoCaptor.getValue().getCulqiOrderId());
+        assertEquals("PEN", pagoCaptor.getValue().getMoneda());
+    }
+
+    @Test
+    void crearOrdenCulqiRechazaMontosFueraDelRangoDeYape() {
+        Mascota mascota = mascotaConCliente(ID_MASCOTA, CLIENTE);
+        Servicio servicio = new Servicio("Baño", new BigDecimal("5.00"));
+        servicio.setIdServicio(ID_SERVICIO);
+
+        Cita solicitud = citaNueva(mascota, servicio);
+        Cita guardada = citaNueva(mascota, servicio);
+        guardada.setIdCita(7L);
+
+        when(culqiService.configurado()).thenReturn(true);
+        when(mascotaRepository.findById(ID_MASCOTA)).thenReturn(Optional.of(mascota));
+        when(servicioRepository.findById(ID_SERVICIO)).thenReturn(Optional.of(servicio));
+        when(citaService.save(any(Cita.class))).thenReturn(guardada);
+        when(pagoRepository.findFirstByCitaIdCitaOrderByFechaCreacionDesc(7L))
+                .thenReturn(Optional.empty());
+
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> pagoService.crearOrdenCulqi(solicitud, CLIENTE));
+
+        assertTrue(e.getMessage().contains("Yape QR"));
+        verify(culqiService, never())
+                .crearOrden(any(), any(), any(), any(), any(), any(), any());
+        verify(pagoRepository, never()).save(any());
+    }
+
+    @Test
+    void crearOrdenCulqiFallaSinLlaveDeCulqi() {
+        when(culqiService.configurado()).thenReturn(false);
+
+        Cita solicitud = citaNueva(mascotaConCliente(ID_MASCOTA, CLIENTE), new Servicio());
+
+        IllegalStateException e = assertThrows(IllegalStateException.class,
+                () -> pagoService.crearOrdenCulqi(solicitud, CLIENTE));
+        assertTrue(e.getMessage().contains("no está configurada"));
+        verify(citaService, never()).save(any());
+    }
+
+    @Test
+    void procesarPagoExitosoCulqiConfirmaElPagoYProgramaLaCita() {
+        Cita cita = citaPendiente();
+        Pago pago = pagoDe(cita, PagoService.PAGO_PENDIENTE);
+        pago.setCulqiOrderId("ord_1");
+
+        when(pagoRepository.findByCulqiOrderId("ord_1")).thenReturn(Optional.of(pago));
+        when(culqiService.consultarOrden("ord_1"))
+                .thenReturn(new CulqiService.OrdenInfo("ord_1", "paid"));
+
+        Optional<Pago> resultado = pagoService.procesarPagoExitosoCulqi("ord_1");
+
+        assertTrue(resultado.isPresent());
+        assertEquals(PagoService.PAGO_PAGADO, pago.getEstado());
+        assertNotNull(pago.getFechaPago());
+        assertEquals(PagoService.CITA_PROGRAMADA, cita.getEstado());
+        verify(pagoRepository).save(pago);
+        verify(citaRepository).save(cita);
+        verify(notificacionService).save(any());
+    }
+
+    @Test
+    void procesarPagoExitosoCulqiCancelaLaReservaSiLaOrdenExpiro() {
+        Cita cita = citaPendiente();
+        Pago pago = pagoDe(cita, PagoService.PAGO_PENDIENTE);
+        pago.setCulqiOrderId("ord_1");
+
+        when(pagoRepository.findByCulqiOrderId("ord_1")).thenReturn(Optional.of(pago));
+        when(culqiService.consultarOrden("ord_1"))
+                .thenReturn(new CulqiService.OrdenInfo("ord_1", "expired"));
+
+        Optional<Pago> resultado = pagoService.procesarPagoExitosoCulqi("ord_1");
+
+        assertTrue(resultado.isPresent());
+        assertEquals(PagoService.PAGO_CANCELADO, pago.getEstado());
+        assertEquals(PagoService.CITA_CANCELADA, cita.getEstado());
+        verify(citaRepository).save(cita);
+        verify(notificacionService, never()).save(any());
+    }
+
+    @Test
+    void procesarPagoExitosoCulqiNoTocaUnPagoYaConfirmado() {
+        Cita cita = citaPendiente();
+        cita.setEstado(PagoService.CITA_PROGRAMADA);
+        Pago pago = pagoDe(cita, PagoService.PAGO_PAGADO);
+        pago.setCulqiOrderId("ord_1");
+
+        when(pagoRepository.findByCulqiOrderId("ord_1")).thenReturn(Optional.of(pago));
+
+        Optional<Pago> resultado = pagoService.procesarPagoExitosoCulqi("ord_1");
+
+        assertTrue(resultado.isPresent());
+        verify(culqiService, never()).consultarOrden(any());
+        verify(notificacionService, never()).save(any());
+    }
+
+    @Test
+    void procesarPagoExitosoCulqiIgnoraOrdenesDesconocidas() {
+        when(pagoRepository.findByCulqiOrderId("ord_x")).thenReturn(Optional.empty());
+
+        assertTrue(pagoService.procesarPagoExitosoCulqi("ord_x").isEmpty());
+        verify(culqiService, never()).consultarOrden(any());
+    }
+
+    @Test
+    void cancelarPorOrdenLiberaLaReserva() {
+        Cita cita = citaPendiente();
+        Pago pago = pagoDe(cita, PagoService.PAGO_PENDIENTE);
+        pago.setCulqiOrderId("ord_9");
+
+        when(pagoRepository.findByCulqiOrderId("ord_9")).thenReturn(Optional.of(pago));
+
+        pagoService.cancelarPorOrden("ord_9");
+
+        assertEquals(PagoService.PAGO_CANCELADO, pago.getEstado());
+        assertEquals(PagoService.CITA_CANCELADA, cita.getEstado());
+        verify(citaRepository).save(cita);
+    }
+
+    @Test
+    void procesarRetornoCulqiReportaElPagoConfirmado() {
+        Cita cita = citaPendiente();
+        Pago pago = pagoDe(cita, PagoService.PAGO_PENDIENTE);
+        pago.setCulqiOrderId("ord_1");
+
+        when(pagoRepository.findByCulqiOrderId("ord_1")).thenReturn(Optional.of(pago));
+        when(culqiService.consultarOrden("ord_1"))
+                .thenReturn(new CulqiService.OrdenInfo("ord_1", "paid"));
+
+        PagoService.ResultadoRetorno resultado = pagoService.procesarRetornoCulqi("ord_1");
+
+        assertEquals(PagoService.PAGO_PAGADO, resultado.estado());
+        assertEquals(7L, resultado.idCita());
+        assertTrue(resultado.mensaje().contains("Pago confirmado"));
     }
 
     // ------------------------------------------------------------ helpers

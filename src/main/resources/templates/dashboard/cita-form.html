@@ -76,10 +76,10 @@
                         </div>
 
                         <div class="campo-registro-mascota">
-                            <label for="citaEstado">ESTADO</label>
-                            <select id="citaEstado">
-                                <option value="PROGRAMADA">Programada</option>
-                                <option value="CANCELADA">Cancelada</option>
+                            <label for="metodopago">Método de Pago</label>
+                            <select id="metodopago" required onchange="actualizarNotaPago()">
+                                <option value="Stripe">Tarjeta (Stripe)</option>
+                                <option value="CULQI_YAPE">Yape (QR)</option>
                             </select>
                         </div>
 
@@ -103,9 +103,7 @@
 
                     <p id="notaPago" style="margin:16px 0 0;font-size:14px;color:#666;display:none;">
                         <i class="bi bi-shield-lock"></i>
-                        Al agendar serás redirigido a <strong>Stripe</strong> para pagar
-                        <strong id="montoPagar"></strong>. La cita se confirma sólo
-                        cuando el pago sea aprobado.
+                        <span id="notaPagoTexto"></span>
                     </p>
 
                     <div class="acciones-registro-mascota">
@@ -137,6 +135,12 @@
         /*]]>*/
 
         let SERVICIOS = {};
+
+        /** Estado actual de la cita en edición (no existe campo en el form). */
+        let CITA_ESTADO = null;
+
+        /** Promesa de carga del script del checkout de Culqi (una sola vez). */
+        let promesaCulqi = null;
 
         document.addEventListener('DOMContentLoaded', cargar);
 
@@ -209,18 +213,45 @@
             }
         }
 
+        /**
+         * Actualiza el aviso de pago según el servicio y el método elegido.
+         * Yape QR (billeteras móviles) sólo acepta de S/ 6 a S/ 500: fuera de
+         * ese rango la opción queda deshabilitada.
+         */
         function actualizarNotaPago() {
             const id = document.getElementById('citaServicio').value;
             const servicio = SERVICIOS[id];
             const esNueva = CITA_ID === null || CITA_ID === undefined;
             const nota = document.getElementById('notaPago');
+            const texto = document.getElementById('notaPagoTexto');
+            const selMetodo = document.getElementById('metodopago');
+            const opcionYape = selMetodo.querySelector('option[value="CULQI_YAPE"]');
 
-            if (esNueva && servicio) {
-                document.getElementById('montoPagar').textContent = `S/. ${servicio.precio}`;
-                nota.style.display = 'block';
-            } else {
+            if (!esNueva || !servicio) {
                 nota.style.display = 'none';
+                return;
             }
+
+            const precio = parseFloat(servicio.precio);
+            const fueraDeRango = isNaN(precio) || precio < 6 || precio > 500;
+            opcionYape.disabled = fueraDeRango;
+
+            let metodo = selMetodo.value;
+            if (fueraDeRango && metodo === 'CULQI_YAPE') {
+                selMetodo.value = 'Stripe';
+                metodo = 'Stripe';
+            }
+
+            const monto = `S/. ${servicio.precio}`;
+            texto.innerHTML = metodo === 'CULQI_YAPE'
+                ? `Al agendar se abrirá el checkout de Culqi con un código QR de ` +
+                  `<strong>Yape</strong> para pagar <strong>${monto}</strong>. La cita ` +
+                  `se confirma sólo cuando el pago sea aprobado. ` +
+                  `<small>(Yape QR: de S/ 6 a S/ 500)</small>`
+                : `Al agendar serás redirigido a <strong>Stripe</strong> para pagar ` +
+                  `<strong>${monto}</strong>. La cita se confirma sólo cuando el pago ` +
+                  `sea aprobado.`;
+            nota.style.display = 'block';
         }
 
         async function cargarCita() {
@@ -234,13 +265,16 @@
                 document.getElementById('citaVeterinario').value = c.veterinario?.idUsuario || '';
                 document.getElementById('citaServicio').value = c.servicio?.idServicio || '';
                 document.getElementById('citaFecha').value = c.fecha || '';
-                document.getElementById('citaEstado').value = c.estado || 'PROGRAMADA';
+                /* No hay campo de estado en el form: se recuerda para no
+                   degradar una cita ya programada al editarla. */
+                CITA_ESTADO = c.estado || null;
                 document.getElementById('citaMotivo').value = c.motivo || '';
 
                 await cargarHorarios();
                 if (c.hora) {
                     document.getElementById('citaHora').value = c.hora;
                 }
+                actualizarNotaPago();
             } catch (e) {
                 console.error(e);
             }
@@ -301,13 +335,16 @@
 
 
         /**
-         * Guarda la cita. Si es nueva, primero crea la reserva y redirige a
-         * Stripe Checkout para pagar: la cita sólo queda PROGRAMADA cuando el
-         * pago es aprobado (webhook + página de retorno).
+         * Guarda la cita. Si es nueva, primero crea la reserva y cobra con el
+         * método elegido: Stripe (redirección) o Yape QR de Culqi (checkout
+         * embebido en esta misma página). La cita sólo queda PROGRAMADA cuando
+         * el pago es aprobado (webhook + página de retorno + polling).
          */
         async function guardarCita() {
             const btn = document.getElementById('btnGuardar');
             btn.disabled = true;
+
+            const esEdicion = CITA_ID !== null && CITA_ID !== undefined;
 
             const payload = {
                 mascota: { idMascota: parseInt(document.getElementById('citaMascota').value, 10) },
@@ -316,14 +353,14 @@
                 fecha: document.getElementById('citaFecha').value,
                 hora: document.getElementById('citaHora').value,
                 motivo: document.getElementById('citaMotivo').value.trim(),
-                estado: document.getElementById('citaEstado').value
+                /* Sin campo de estado en el form: se conserva el de la cita
+                   en edición y la nueva nace PENDIENTE_PAGO. */
+                estado: CITA_ESTADO || 'PENDIENTE_PAGO'
             };
 
-            const esEdicion = CITA_ID !== null && CITA_ID !== undefined;
-
-            try {
-                if (esEdicion) {
-                    /* Editar una cita existente no implica un nuevo cobro. */
+            if (esEdicion) {
+                /* Editar una cita existente no implica un nuevo cobro. */
+                try {
                     const res = await fetch(`/api/citas/${CITA_ID}`, {
                         method: 'PUT',
                         headers: { 'Content-Type': 'application/json' },
@@ -337,36 +374,179 @@
                     }
                     const err = await res.json().catch(() => ({}));
                     alert(err.mensaje || 'Error al guardar la cita');
+                } catch (e) {
+                    alert('Error de conexión');
+                }
+                btn.disabled = false;
+                return;
+            }
+
+            const conYape = document.getElementById('metodopago').value === 'CULQI_YAPE';
+            const span = btn.querySelector('span');
+            const textoOriginal = span.textContent;
+
+            try {
+                /* Cita nueva: se reserva el horario y se cobra. */
+                span.textContent = conYape ? 'Abriendo Yape...' : 'Abriendo Stripe...';
+
+                const res = await fetch(
+                    conYape ? '/api/pagos/culqi/checkout' : '/api/pagos/checkout', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload),
+                        credentials: 'same-origin'
+                    });
+
+                const data = await res.json().catch(() => ({}));
+
+                if (!res.ok) {
+                    span.textContent = textoOriginal;
+                    alert(data.mensaje || 'No se pudo iniciar el pago');
                     btn.disabled = false;
                     return;
                 }
 
-                /* Cita nueva: se reserva el horario y se cobra con Stripe. */
-                const span = btn.querySelector('span');
-                const textoOriginal = span.textContent;
-                span.textContent = 'Abriendo Stripe...';
+                if (conYape) {
+                    await abrirQrYape(data, btn, textoOriginal);
+                    return;
+                }
 
-                const res = await fetch('/api/pagos/checkout', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload),
-                    credentials: 'same-origin'
-                });
-
-                const data = await res.json().catch(() => ({}));
-
-                if (res.ok && data.url) {
+                if (data.url) {
                     window.location.href = data.url;
                     return;
                 }
 
                 span.textContent = textoOriginal;
-                alert(data.mensaje || 'No se pudo iniciar el pago');
+                alert('No se pudo iniciar el pago');
                 btn.disabled = false;
             } catch (e) {
                 alert('Error de conexión');
                 btn.disabled = false;
             }
+        }
+
+        /* ------------------------------------------------------------ Yape QR */
+
+        /** Carga el checkout de Culqi una sola vez, sólo si llega a usarse. */
+        function cargarScriptCulqi() {
+            if (window.Culqi) return Promise.resolve();
+
+            if (!promesaCulqi) {
+                promesaCulqi = new Promise((resolver, rechazar) => {
+                    const s = document.createElement('script');
+                    s.src = 'https://checkout.culqi.com/js/v4';
+                    s.onload = resolver;
+                    s.onerror = () => rechazar(new Error('No se pudo cargar Culqi'));
+                    document.head.appendChild(s);
+                });
+            }
+            return promesaCulqi;
+        }
+
+        /**
+         * Abre el checkout de Culqi con el medio "billeteras móviles" (código
+         * QR que se escanea con la app de Yape) y consulta el estado del pago
+         * hasta que Culqi lo confirme (por webhook o por esta consulta).
+         */
+        async function abrirQrYape(data, btn, textoOriginal) {
+            try {
+                await cargarScriptCulqi();
+            } catch (e) {
+                restaurarBoton(btn, textoOriginal);
+                alert('No se pudo cargar la pasarela de pago');
+                return;
+            }
+
+            /* La llave pública identifica la cuenta ante el checkout de Culqi. */
+            Culqi.publicKey = data.publicKey;
+
+            const settings = {
+                title: 'Pago de la cita - VetWeb',
+                currency: data.currency,
+                amount: data.amount,
+                order: data.orderId
+            };
+            if (data.rsaId && data.rsaPublicKey) {
+                settings.xculqirsaid = data.rsaId;
+                settings.rsapublickey = data.rsaPublicKey;
+            }
+
+            Culqi.settings(settings);
+            Culqi.options({
+                lang: 'es',
+                installments: false,
+                modal: true,
+                paymentMethods: {
+                    tarjeta: false,
+                    yape: false,        /* el Yape directo es por OTP: acá se usa el QR */
+                    billetera: true,    /* QR de Yape / Plin */
+                    bancaMovil: false,
+                    agente: false,
+                    cuotealo: false
+                }
+            });
+
+            try {
+                Culqi.open();
+            } catch (e) {
+                restaurarBoton(btn, textoOriginal);
+                alert('No se pudo abrir el checkout de Culqi');
+                return;
+            }
+
+            btn.querySelector('span').textContent = 'Escanea el QR con tu app Yape...';
+
+            /* El pago se confirma por el webhook de Culqi; aquí se consulta el
+               estado cada 2 s (hasta 10 min) para redirigir al resultado. */
+            let intentos = 0;
+            const maxIntentos = 300;
+            const timer = setInterval(async () => {
+                intentos++;
+                try {
+                    const res = await fetch(`/api/pagos/culqi/estado/${data.orderId}`, {
+                        credentials: 'same-origin'
+                    });
+                    const estado = await res.json();
+
+                    if (estado.estado === 'PAGADO') {
+                        clearInterval(timer);
+                        cerrarCheckoutCulqi();
+                        window.location.href =
+                            '/pago/exito?order_id=' + encodeURIComponent(data.orderId);
+                        return;
+                    }
+                    if (estado.estado === 'CANCELADO') {
+                        clearInterval(timer);
+                        cerrarCheckoutCulqi();
+                        alert('El tiempo para pagar con Yape terminó y la reserva fue ' +
+                            'liberada. Puedes agendar la cita de nuevo.');
+                        restaurarBoton(btn, textoOriginal);
+                        return;
+                    }
+                } catch (e) {
+                    /* Sin red se reintenta en el siguiente ciclo. */
+                }
+
+                if (intentos >= maxIntentos) {
+                    clearInterval(timer);
+                    restaurarBoton(btn, textoOriginal);
+                    alert('No se pudo confirmar el pago. Si ya pagaste, la cita ' +
+                        'se confirmará en unos minutos.');
+                }
+            }, 2000);
+        }
+
+        function cerrarCheckoutCulqi() {
+            try {
+                if (window.Culqi) Culqi.close();
+            } catch (e) {
+                /* El checkout ya estaba cerrado. */
+            }
+        }
+
+        function restaurarBoton(btn, textoOriginal) {
+            btn.querySelector('span').textContent = textoOriginal;
+            btn.disabled = false;
         }
     </script>
 

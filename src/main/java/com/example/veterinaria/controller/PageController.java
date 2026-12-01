@@ -50,19 +50,25 @@ public class PageController {
 
     // ---------------------------------------------------------------- pagos
 
-    /** Retorno de Stripe tras pagar: confirma el pago y muestra el resultado. */
+    /** Retorno de Stripe o Culqi tras pagar: confirma el pago y muestra el resultado. */
     @GetMapping("/pago/exito")
     public String pagoExito(
-            @RequestParam(name = "session_id", required = false) String sessionId, Model model) {
-        model.addAttribute("resultado", pagoService.procesarRetorno(sessionId));
+            @RequestParam(name = "session_id", required = false) String sessionId,
+            @RequestParam(name = "order_id", required = false) String orderId, Model model) {
+        model.addAttribute("resultado", orderId != null && !orderId.isBlank()
+                ? pagoService.procesarRetornoCulqi(orderId)
+                : pagoService.procesarRetorno(sessionId));
         return conActiva(model, "citas", "pago/exito");
     }
 
-    /** El cliente abandonó el pago en Stripe: se libera la reserva. */
+    /** El cliente abandonó el pago (Stripe o Culqi): se libera la reserva. */
     @GetMapping("/pago/cancelado")
     public String pagoCancelado(
-            @RequestParam(name = "session_id", required = false) String sessionId, Model model) {
-        if (sessionId != null && !sessionId.isBlank()) {
+            @RequestParam(name = "session_id", required = false) String sessionId,
+            @RequestParam(name = "order_id", required = false) String orderId, Model model) {
+        if (orderId != null && !orderId.isBlank()) {
+            pagoService.cancelarPorOrden(orderId);
+        } else if (sessionId != null && !sessionId.isBlank()) {
             pagoService.cancelarPorSesion(sessionId);
         }
         model.addAttribute("sessionId", sessionId);

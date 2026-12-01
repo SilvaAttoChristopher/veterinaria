@@ -39,6 +39,11 @@ public class Pago {
     @Column(length = 255)
     private String stripePaymentIntentId;
 
+    /** id de la orden de pago de Culqi (ord_...), usada para pagar con Yape QR. */
+    @Size(max = 255)
+    @Column(unique = true, length = 255)
+    private String culqiOrderId;
+
     /** PENDIENTE, PAGADO, CANCELADO o FALLIDO. */
     @Size(max = 20)
     @Column(nullable = false, length = 20)
@@ -68,6 +73,9 @@ public class Pago {
 
     public String getStripePaymentIntentId() { return stripePaymentIntentId; }
     public void setStripePaymentIntentId(String stripePaymentIntentId) { this.stripePaymentIntentId = stripePaymentIntentId; }
+
+    public String getCulqiOrderId() { return culqiOrderId; }
+    public void setCulqiOrderId(String culqiOrderId) { this.culqiOrderId = culqiOrderId; }
 
     public String getEstado() { return estado; }
     public void setEstado(String estado) { this.estado = estado; }
