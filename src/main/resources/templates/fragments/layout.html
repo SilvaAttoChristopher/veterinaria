@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:fragment="head(title)">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title th:text="${title}">VETWEB</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.13.1/font/bootstrap-icons.min.css" integrity="sha384-CK2SzKma4jA5H/MXDUU7i1TqZlCFaD4T01vtyDFvPlD97JQyS+IsSh1nI2EFbpyk" crossorigin="anonymous">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
+    <link rel="stylesheet" th:href="@{/css/estilos.css}">
+    <link rel="icon" type="image/png" th:href="@{/imagenes/favicon.ico}">
+</head>
+<body>
+    <!-- Header fragment -->
+    <header class="header" th:fragment="header">
+        <div class="logo">
+            <a href="/">
+                <img th:src="@{/imagenes/logofull.png}" alt="Logo CIRUVET">
+            </a>
+        </div>
+        <nav class="nav">
+            <a href="#nosotros">Sobre Nosotros</a>
+            <a href="#servicios">Servicios</a>
+            <a href="#contacto">Contacto</a>
+        </nav>
+        <a th:href="@{/login}" class="btn btn-primary">
+            Iniciar Sesión
+        </a>
+    </header>
+
+    <!-- Footer fragment -->
+    <footer class="footer" th:fragment="footer">
+        <div class="footer-logo">
+            <img th:src="@{/imagenes/logofull.png}" alt="Logo VETWEB">
+        </div>
+        <div class="footer-enlaces">
+            <a href="#">Privacy Policy</a>
+            <a href="#">Terms of Service</a>
+            <a href="#">Patient Portal</a>
+            <a th:href="@{/staff}">Staff Login</a>
+        </div>
+        <div class="footer-copyright">
+            <p>© 2026 VetWeb - Especialidad Veterinaria. All rights reserved.</p>
+        </div>
+    </footer>
+
+    <!-- Scripts fragment -->
+    <div th:fragment="scripts">
+        <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js" integrity="sha256-hwg4gsxgFZhOsEEamdOYGBf13FyQuiTwlAQgxVSNgt4="></script>
+        <script th:src="@{/js/auth.js}"></script>
+    </div>
+</body>
+</html>

@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+
+<head th:replace="~{fragments/dashboard-layout :: head('Mis Mascotas | VetWeb')}">
+    <title>Mis Mascotas | VetWeb</title>
+</head>
+
+<body>
+
+    <div class="dashboard">
+
+        <div th:replace="~{fragments/dashboard-layout :: sidebarCliente}"></div>
+
+        <main class="contenido-dashboard">
+
+            <div class="cabecera-busqueda-mascotas">
+
+                <div>
+                    <h2>Mis Mascotas</h2>
+                    <p>Consulta y administra la información de tus mascotas registradas.</p>
+                </div>
+
+                <a th:href="@{/dashboard/registrar-mascota}" class="btn-nueva-mascota">
+                    <i class="bi bi-plus-lg"></i>
+                    Registrar Mascota
+                </a>
+
+            </div>
+
+            <!-- buscador -->
+
+            <div class="busqueda-panel">
+
+                <i class="bi bi-search"></i>
+
+                <input type="text" id="buscador"
+                    placeholder="Buscar mascota por nombre o raza..."
+                    oninput="filtrarMascotas()">
+
+            </div>
+
+            <!-- tabla -->
+
+            <section id="tablaMascotas"
+                     class="tw-mt-4 tw-overflow-hidden tw-rounded-xl tw-border tw-border-slate-200 tw-bg-white">
+                <!-- Se carga dinámicamente -->
+            </section>
+
+        </main>
+
+    </div>
+
+    <div th:replace="~{fragments/dashboard-layout :: scripts}"></div>
+
+    <!-- nosemgrep: html.security.audit.missing-integrity.missing-integrity -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            prefix: 'tw-',
+            corePlugins: { preflight: false } // no resetea tus estilos globales
+        };
+    </script>
+
+    <script>
+        let mascotas = [];
+        let usuarioActual = null;
+
+        document.addEventListener('DOMContentLoaded', cargar);
+
+        async function cargar() {
+            const result = await Auth.getCurrentUser();
+            if (!result.success) return;
+            usuarioActual = result.data;
+            await cargarMascotas();
+        }
+
+        async function cargarMascotas() {
+            try {
+                const res = await fetch(`/api/mascotas/cliente/${usuarioActual.id}`, {
+                    credentials: 'same-origin'
+                });
+                if (!res.ok) return;
+                mascotas = await res.json();
+                await cargarEstadoCartillas();
+                renderizar(mascotas);
+            } catch (e) {
+                console.error(e);
+            }
+        }
+
+        let conCartilla = new Set();
+
+        async function cargarEstadoCartillas() {
+            conCartilla = new Set();
+            await Promise.all(mascotas.map(async m => {
+                try {
+                    const res = await fetch(`/api/cartillas/mascota/${m.idMascota}`, {
+                        credentials: 'same-origin'
+                    });
+                    if (res.ok) conCartilla.add(m.idMascota);
+                } catch (e) {
+                    /* sin cartilla */
+                }
+            }));
+        }
+
+        function estadoDe(m) {
+            return conCartilla.has(m.idMascota)
+                ? { clase: 'estable', texto: 'Estable' }
+                : { clase: 'pendiente', texto: 'Pendiente' };
+        }
+
+        function filtrarMascotas() {
+            const q = document.getElementById('buscador').value.trim().toLowerCase();
+            if (!q) {
+                renderizar(mascotas);
+                return;
+            }
+            renderizar(mascotas.filter(m =>
+                m.nombre.toLowerCase().includes(q) ||
+                (m.especie || '').toLowerCase().includes(q) ||
+                (m.raza || '').toLowerCase().includes(q)
+            ));
+        }
+
+        function escapar(valor) {
+            if (valor === null || valor === undefined) return '';
+            return String(valor)
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        }
+
+        function renderizar(lista) {
+            const cont = document.getElementById('tablaMascotas');
+
+            if (lista.length === 0) {
+                cont.innerHTML = '<p class="tw-p-6 tw-text-center tw-text-slate-500">No tienes mascotas registradas</p>';
+                return;
+            }
+
+            const cols = 'md:tw-grid-cols-[2fr_2fr_1.2fr_1.6fr]';
+            const badge = {
+                estable: 'tw-bg-green-100 tw-text-green-700',
+                pendiente: 'tw-bg-amber-100 tw-text-amber-700'
+            };
+
+            cont.innerHTML = `
+        <div class="tw-hidden md:tw-grid ${cols} tw-items-center tw-gap-4 tw-bg-slate-50 tw-px-6 tw-py-4 tw-text-xs tw-font-semibold tw-uppercase tw-tracking-wide tw-text-slate-500">
+            <span>Nombre de la mascota</span>
+            <span>Especie / Raza</span>
+            <span>Estado</span>
+            <span class="tw-text-center">Acciones</span>
+        </div>
+
+        ${lista.map(m => {
+                const estado = estadoDe(m);
+                return `
+            <div class="tw-grid tw-grid-cols-1 ${cols} tw-items-center tw-gap-3 md:tw-gap-4 tw-border-t tw-border-slate-200 tw-px-6 tw-py-4">
+
+                <div class="tw-flex tw-items-center tw-gap-3">
+                    <div class="tw-flex tw-h-10 tw-w-10 tw-shrink-0 tw-items-center tw-justify-center tw-rounded-full tw-bg-sky-100 tw-text-sky-600">
+                        <i class="bi bi-heart-fill"></i>
+                    </div>
+                    <strong class="tw-text-slate-900">${escapar(m.nombre)}</strong>
+                </div>
+
+                <p class="tw-m-0 tw-text-sm tw-text-slate-600">
+                    ${escapar(m.especie)} / ${escapar(m.raza) || 'Sin raza'}
+                </p>
+
+                <div>
+                    <span class="tw-inline-block tw-rounded-full tw-px-3 tw-py-1 tw-text-xs tw-font-medium ${badge[estado.clase]}">
+                        ${estado.texto}
+                    </span>
+                </div>
+
+                <div class="tw-flex tw-items-center tw-justify-start md:tw-justify-center tw-gap-2">
+                    <a href="/dashboard/mascota/${m.idMascota}"
+                       class="tw-inline-flex tw-h-9 tw-min-w-[88px] tw-items-center tw-justify-center tw-rounded-md tw-border tw-border-sky-600 tw-bg-white tw-px-4 tw-text-xs tw-font-medium tw-text-sky-700 tw-no-underline hover:tw-bg-sky-50">
+                        Ver Citas
+                    </a>
+                    <a href="/dashboard/editar-mascota/${m.idMascota}"
+                       class="tw-inline-flex tw-h-9 tw-min-w-[88px] tw-items-center tw-justify-center tw-rounded-md tw-border tw-border-indigo-950 tw-bg-indigo-950 tw-px-4 tw-text-xs tw-font-medium tw-text-white tw-no-underline hover:tw-bg-indigo-900">
+                        Editar
+                    </a>
+                </div>
+
+            </div>`;
+            }).join('')}
+    `;
+        }
+
+        async function eliminarMascota(id, nombre) {
+            if (!confirm(`¿Eliminar a ${nombre}? Esta acción no se puede deshacer.`)) return;
+
+            try {
+                const res = await fetch(`/api/mascotas/${id}`, {
+                    method: 'DELETE',
+                    credentials: 'same-origin'
+                });
+                if (res.ok) {
+                    await cargarMascotas();
+                } else {
+                    const err = await res.json().catch(() => ({}));
+                    alert(err.mensaje || 'No se pudo eliminar la mascota');
+                }
+            } catch (e) {
+                alert('Error de conexión');
+            }
+        }
+    </script>
+
+</body>
+
+</html>

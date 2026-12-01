@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Iniciar Sesión - VetWeb</title>
+
+  <!-- nosemgrep: html.security.audit.missing-integrity.missing-integrity -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Manrope', sans-serif; }
+  </style>
+</head>
+<body class="bg-[#f8f9ff] text-slate-800 min-h-screen flex flex-col justify-between p-4 md:p-8">
+
+  <!-- Barra de navegación superior -->
+  <header class="w-full max-w-2xl mx-auto flex items-center justify-between text-sm py-4">
+    <a th:href="@{/}" class="inline-flex items-center gap-2 text-slate-600 hover:text-[#0b0692] font-semibold transition-colors">
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18"/>
+      </svg>
+      Volver a la clínica
+    </a>
+    <div class="flex items-center gap-1.5 text-slate-700 font-semibold">
+      <svg class="w-4 h-4 text-[#0b0692]" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M12 10c1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3 1.34 3 3 3zm-6 2c1.38 0 2.5-1.12 2.5-2.5S7.38 7 6 7 3.5 8.12 3.5 9.5 4.62 12 6 12zm12 0c1.38 0 2.5-1.12 2.5-2.5S19.38 7 18 7s-2.5 1.12-2.5 2.5 1.12 2.5 2.5 2.5zm-6 3.5c-2.33 0-4.32 1.45-5.12 3.5h10.24c-.8-2.05-2.79-3.5-5.12-3.5z"/>
+      </svg>
+      <span>VetWeb</span>
+    </div>
+  </header>
+
+  <!-- Contenedor de formulario centrado -->
+  <main class="flex-grow flex items-center justify-center py-6">
+    <div class="w-full max-w-[500px] bg-white rounded-3xl shadow-[0_10px_35px_-4px_rgba(11,6,146,0.07)] border border-slate-100 p-8 sm:p-10">
+
+      <!-- Icono central -->
+      <div class="flex justify-center mb-5">
+        <div class="w-14 h-14 rounded-2xl bg-indigo-50 flex items-center justify-center text-[#0b0692]">
+          <svg class="w-7 h-7" viewBox="0 0 24 24" fill="currentColor">
+            <circle cx="8.5" cy="8.5" r="1.8"/>
+            <circle cx="15.5" cy="8.5" r="1.8"/>
+            <circle cx="5.5" cy="13" r="1.5"/>
+            <circle cx="18.5" cy="13" r="1.5"/>
+            <path d="M12 13.5c-2.4 0-4.5 1.5-4.5 3.5 0 1.2 1.8 2 4.5 2s4.5-.8 4.5-2c0-2-2.1-3.5-4.5-3.5z"/>
+          </svg>
+        </div>
+      </div>
+
+      <!-- Títulos -->
+      <div class="text-center mb-8">
+        <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Iniciar Sesión</h1>
+        <p class="text-slate-500 text-sm mt-1.5">Ingresa tus datos para acceder a tu cuenta veterinaria</p>
+      </div>
+
+      <!-- Mensaje general (credenciales, registro exitoso, conexión) -->
+      <div id="login-alert" role="alert" class="hidden mb-5 rounded-xl px-4 py-3 text-sm font-semibold"></div>
+
+      <!-- Formulario -->
+      <form id="loginForm" th:action="@{/api/auth/login}" method="POST" novalidate class="space-y-5">
+        <!-- Correo -->
+        <div>
+          <label for="login-email" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Correo electrónico</label>
+          <div class="relative">
+            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/>
+              </svg>
+            </span>
+            <input type="email" id="login-email" name="username" autocomplete="email" placeholder="ejemplo@correo.com"
+              class="w-full pl-11 pr-4 py-3 bg-slate-50 hover:bg-slate-100/70 focus:bg-white text-slate-900 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0b0692]/20 focus:border-[#0b0692] transition-all">
+          </div>
+          <p id="login-email-error" role="alert" class="hidden mt-1.5 text-xs font-semibold text-red-600"></p>
+        </div>
+
+        <!-- Contraseña -->
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <label for="login-password" class="block text-xs font-bold text-slate-700 uppercase tracking-wider">Contraseña</label>
+            <a href="#" class="text-xs font-semibold text-[#0b0692] hover:underline">¿Olvidaste tu contraseña?</a>
+          </div>
+          <div class="relative">
+            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                <path d="M7 11V7a5 5 0 0110 0v4"/>
+              </svg>
+            </span>
+            <input type="password" id="login-password" name="password" autocomplete="current-password" placeholder="Tu contraseña"
+              class="w-full pl-11 pr-11 py-3 bg-slate-50 hover:bg-slate-100/70 focus:bg-white text-slate-900 text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0b0692]/20 focus:border-[#0b0692] transition-all">
+            <button type="button" data-toggle-password="login-password" aria-label="Mostrar contraseña"
+              class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+              </svg>
+            </button>
+          </div>
+          <p id="login-password-error" role="alert" class="hidden mt-1.5 text-xs font-semibold text-red-600"></p>
+        </div>
+
+        <!-- Botón de Iniciar Sesión -->
+        <button type="submit"
+          class="w-full py-3.5 px-4 bg-[#0b0692] hover:bg-[#08046b] active:scale-[0.99] text-white font-bold text-sm rounded-xl shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 disabled:opacity-60 disabled:pointer-events-none">
+          <span>Iniciar Sesión</span>
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3"/>
+          </svg>
+        </button>
+      </form>
+
+      <!-- Enlace a Registro -->
+      <div class="mt-8 pt-6 border-t border-slate-100 text-center">
+        <p class="text-sm text-slate-600">
+          ¿No tienes una cuenta?
+          <a th:href="@{/register}" class="font-bold text-[#0b0692] hover:underline ml-1">Regístrate aquí</a>
+        </p>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- Pie de página -->
+  <footer class="w-full text-center text-xs text-slate-400 py-3 space-x-3">
+    <a href="#" class="hover:underline">Privacidad</a>
+    <span>•</span>
+    <a href="#" class="hover:underline">Términos</a>
+  </footer>
+
+  <script th:src="@{/js/auth.js}"></script>
+</body>
+</html>

@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/springsecurity">
+<head th:fragment="head(title)">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title th:text="${title}">Dashboard - CiruVet</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.13.1/font/bootstrap-icons.min.css" integrity="sha384-CK2SzKma4jA5H/MXDUU7i1TqZlCFaD4T01vtyDFvPlD97JQyS+IsSh1nI2EFbpyk" crossorigin="anonymous">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
+    <link rel="stylesheet" th:href="@{/css/dashboard.css}">
+    <link rel="icon" type="image/png" th:href="@{/imagenes/favicon.ico}">
+    <link rel="stylesheet" th:href="@{/css/chatbot.css}">
+</head>
+<body>
+    <!-- Sidebar fragment for CLIENTE -->
+    <aside class="sidebar" th:fragment="sidebarCliente">
+        <a th:href="@{/dashboard/perfil}" class="logo-dashboard">VetWeb</a>
+        <div class="usuario-sidebar">
+            <img th:src="${fotoPerfilUrl} ?: @{/imagenes/perfil.png}" alt="Foto de perfil">
+            <div>
+                <strong id="sidebarUserName" th:text="${usuarioActual != null ? usuarioActual : 'Usuario'}">Usuario</strong>
+                <span>Cliente</span>
+            </div>
+        </div>
+        <nav class="menu-dashboard">
+            <a th:href="@{/dashboard/perfil}" th:classappend="${activePage == 'perfil'} ? 'activo' : ''">
+                <i class="bi bi-person-circle"></i>
+                Perfil
+            </a>
+            <a th:href="@{/dashboard/mascotas}" th:classappend="${activePage == 'mascotas'} ? 'activo' : ''">
+                <i class="bi bi-heart-fill"></i>
+                Mascotas
+            </a>
+            <a th:href="@{/dashboard/citas}" th:classappend="${activePage == 'citas'} ? 'activo' : ''">
+                <i class="bi bi-calendar3"></i>
+                Citas
+            </a>
+            <a th:href="@{/dashboard/cartilla}" th:classappend="${activePage == 'cartilla'} ? 'activo' : ''">
+                <i class="bi bi-capsule"></i>
+                Cartilla
+            </a>
+            <a th:href="@{/dashboard/notificaciones}" th:classappend="${activePage == 'notificaciones'} ? 'activo' : ''">
+                <i class="bi bi-bell"></i>
+                Notificaciones
+            </a>
+        </nav>
+        <div class="sidebar-footer">
+            <a th:href="@{/dashboard/editar-perfil}">
+                <i class="bi bi-gear"></i>
+                Ajustes
+            </a>
+            <a th:href="@{/dashboard/cambiar-password}">
+                <i class="bi bi-shield-lock"></i>
+                Cambiar Contraseña
+            </a>
+            <a href="#" class="cerrar-sesion" onclick="Auth.logout(); return false;">
+                <i class="bi bi-box-arrow-right"></i>
+                Cerrar Sesión
+            </a>
+        </div>
+    </aside>
+
+    <!-- Sidebar fragment for VETERINARIO -->
+    <aside class="sidebar" th:fragment="sidebarVeterinario">
+        <a th:href="@{/dashboard/perfil-medico}" class="logo-dashboard">VetWeb</a>
+        <div class="usuario-sidebar">
+            <img th:src="${fotoPerfilUrl} ?: @{/imagenes/medico.png}" alt="Foto de perfil">
+            <div>
+                <strong id="sidebarUserName" th:text="${usuarioActual != null ? usuarioActual : 'Doctor'}">Doctor</strong>
+                <span id="sidebarUserRole">Especialidad</span>
+            </div>
+        </div>
+        <nav class="menu-dashboard">
+            <a th:href="@{/dashboard/perfil-medico}" th:classappend="${activePage == 'perfil'} ? 'activo' : ''">
+                <i class="bi bi-person-circle"></i>
+                Perfil
+            </a>
+            <a th:href="@{/dashboard/mascotas-vet}" th:classappend="${activePage == 'mascotas'} ? 'activo' : ''">
+                <i class="bi bi-heart-fill"></i>
+                Mascotas
+            </a>
+            <a th:href="@{/dashboard/citas-vet}" th:classappend="${activePage == 'citas'} ? 'activo' : ''">
+                <i class="bi bi-calendar3"></i>
+                Citas
+            </a>
+            <a th:href="@{/dashboard/notificaciones}" th:classappend="${activePage == 'notificaciones'} ? 'activo' : ''">
+                <i class="bi bi-bell"></i>
+                Notificaciones
+            </a>
+        </nav>
+        <div class="sidebar-footer">
+            <a th:href="@{/dashboard/editar-perfil-medico}">
+                <i class="bi bi-gear"></i>
+                Ajustes
+            </a>
+            <a th:href="@{/dashboard/cambiar-password}">
+                <i class="bi bi-shield-lock"></i>
+                Cambiar Contraseña
+            </a>
+            <a href="#" class="cerrar-sesion" onclick="Auth.logout(); return false;">
+                <i class="bi bi-box-arrow-right"></i>
+                Cerrar Sesión
+            </a>
+        </div>
+    </aside>
+
+    <!-- Sidebar fragment for ADMIN -->
+    <aside class="sidebar" th:fragment="sidebarAdmin">
+        <a th:href="@{/dashboard/admin}" class="logo-dashboard">VetWeb</a>
+        <div class="usuario-sidebar">
+            <img th:src="${fotoPerfilUrl} ?: @{/imagenes/logo.png}" alt="Foto de perfil">
+            <div>
+                <strong id="sidebarUserName" th:text="${usuarioActual != null ? usuarioActual : 'Administrador'}">Administrador</strong>
+                <span>Administración</span>
+            </div>
+        </div>
+        <nav class="menu-dashboard">
+            <a th:href="@{/dashboard/admin}" th:classappend="${activePage == 'resumen'} ? 'activo' : ''">
+                <i class="bi bi-speedometer2"></i>
+                Resumen
+            </a>
+            <a th:href="@{/dashboard/perfil}" th:classappend="${activePage == 'perfil'} ? 'activo' : ''">
+                <i class="bi bi-person-circle"></i>
+                Perfil
+            </a>
+            <a th:href="@{/dashboard/admin/usuarios}" th:classappend="${activePage == 'usuarios'} ? 'activo' : ''">
+                <i class="bi bi-people-fill"></i>
+                Usuarios
+            </a>
+            <a th:href="@{/dashboard/admin/veterinarios}" th:classappend="${activePage == 'veterinarios'} ? 'activo' : ''">
+                <i class="bi bi-heart-pulse"></i>
+                Veterinarios
+            </a>
+            <a th:href="@{/dashboard/admin/servicios}" th:classappend="${activePage == 'servicios'} ? 'activo' : ''">
+                <i class="bi bi-tag"></i>
+                Servicios
+            </a>
+            <!--<a th:href="@{/dashboard/admin/roles}" th:classappend="${activePage == 'roles'} ? 'activo' : ''">
+                <i class="bi bi-shield-lock"></i>
+                Roles y Permisos
+            </a>-->
+            <a th:href="@{/dashboard/admin/citas}" th:classappend="${activePage == 'citas'} ? 'activo' : ''">
+                <i class="bi bi-calendar3"></i>
+                Citas
+            </a>
+            <a th:href="@{/dashboard/admin/historial}" th:classappend="${activePage == 'historial'} ? 'activo' : ''">
+                <i class="bi bi-journal-medical"></i>
+                Historial Médico
+            </a>
+            <a th:href="@{/dashboard/admin/boletas}" th:classappend="${activePage == 'boletas'} ? 'activo' : ''">
+                <i class="bi bi-receipt"></i>
+                Boletas
+            </a>
+        </nav>
+        <div class="sidebar-footer">
+            <a th:href="@{/dashboard/editar-perfil}">
+                <i class="bi bi-gear"></i>
+                Ajustes
+            </a>
+            <a th:href="@{/dashboard/cambiar-password}">
+                <i class="bi bi-key"></i>
+                Cambiar Contraseña
+            </a>
+            <a href="#" class="cerrar-sesion" onclick="Auth.logout(); return false;">
+                <i class="bi bi-box-arrow-right"></i>
+                Cerrar Sesión
+            </a>
+        </div>
+    </aside>
+
+    <!-- Scripts fragment -->
+    <div th:fragment="scripts">
+        <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js" integrity="sha256-hwg4gsxgFZhOsEEamdOYGBf13FyQuiTwlAQgxVSNgt4="></script>
+        <script th:src="@{/js/auth.js}"></script>
+        <script th:src="@{/js/dashboard.js}"></script>
+
+        <!-- Chatbot visible para clientes y personal médico -->
+        <div id="chatbot-widget"
+            th:if="${rolActual == 'CLIENTE' or rolActual == 'VETERINARIO'}"
+            th:data-user="${#authentication.name}">
+
+            <button id="chatbot-toggle"
+                    type="button"
+                    aria-label="Abrir asistente virtual"
+                    aria-controls="chatbot-panel"
+                    aria-expanded="false">
+                <i class="bi bi-chat-dots-fill"></i>
+            </button>
+
+            <section id="chatbot-panel"
+                    role="dialog"
+                    aria-label="Asistente virtual CiruVet"
+                    aria-hidden="true"
+                    hidden>
+
+                <header class="chatbot-header">
+                    <div>
+                        <strong>Asistente CiruVet</strong>
+                        <small>Consultas y ayuda</small>
+                    </div>
+
+                    <button id="chatbot-close"
+                            type="button"
+                            aria-label="Cerrar chat">
+                        <i class="bi bi-x-lg"></i>
+                    </button>
+                </header>
+
+                <div id="chatbot-messages"
+                    class="chatbot-messages"
+                    aria-live="polite">
+                    <div class="chatbot-message bot">
+                        Hola. Soy el asistente virtual de CiruVet.
+                        ¿En qué puedo ayudarte?
+                    </div>
+                </div>
+
+                <form id="chatbot-form" class="chatbot-form">
+                    <textarea id="chatbot-input"
+                            rows="1"
+                            maxlength="1000"
+                            placeholder="Escribe tu pregunta..."
+                            aria-label="Escribe tu pregunta"
+                            required></textarea>
+
+                    <button id="chatbot-send"
+                            type="submit"
+                            aria-label="Enviar mensaje">
+                        <i class="bi bi-send-fill"></i>
+                    </button>
+                </form>
+
+                <p class="chatbot-disclaimer">
+                    Respuestas generadas por IA. No sustituyen la evaluación
+                    de un veterinario.
+                </p>
+            </section>
+        </div>
+
+        <script th:src="@{/js/chatbot.js}"></script>
+    </div>
+</body>
+</html>
