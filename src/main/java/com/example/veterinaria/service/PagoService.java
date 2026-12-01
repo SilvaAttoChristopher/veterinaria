@@ -183,6 +183,7 @@ public class PagoService {
                 cliente != null ? cliente.getCorreo() : null,
                 cliente != null ? cliente.getNombres() : null,
                 cliente != null ? cliente.getApellidos() : null,
+                cliente != null ? cliente.getTelefono() : null,
                 VIGENCIA_RESERVA);
 
         pago.setMoneda(CulqiService.MONEDA);

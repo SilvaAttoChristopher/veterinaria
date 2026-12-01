@@ -136,11 +136,14 @@ public class CulqiService {
      * Crea una orden de pago en Culqi por el monto indicado (en soles) y
      * devuelve su id (ord_...) y estado.
      *
+     * @param telefono telefono del cliente; Culqi lo exige dentro de
+     *                  client_details (error CNP0023), por lo que sin un
+     *                  telefono valido no se envia client_details.
      * @param vigencia tiempo maximo de pago de la orden; si es null Culqi
      *                 aplica su valor por defecto (24 horas).
      */
     public OrdenInfo crearOrden(BigDecimal monto, String descripcion, String orderNumber,
-            String correo, String nombres, String apellidos, Duration vigencia) {
+            String correo, String nombres, String apellidos, String telefono, Duration vigencia) {
 
         Map<String, Object> cuerpo = new LinkedHashMap<>();
         cuerpo.put("amount", StripeService.montoCents(monto));
@@ -151,18 +154,23 @@ public class CulqiService {
             cuerpo.put("expiration_date", Instant.now().plus(vigencia).getEpochSecond());
         }
 
-        Map<String, Object> cliente = new LinkedHashMap<>();
-        if (correo != null && !correo.isBlank()) {
-            cliente.put("email", correo);
-        }
-        if (nombres != null && !nombres.isBlank()) {
-            cliente.put("first_name", nombres);
-        }
-        if (apellidos != null && !apellidos.isBlank()) {
-            cliente.put("last_name", apellidos);
-        }
-        if (!cliente.isEmpty()) {
+        String telefonoCulqi = formatearTelefono(telefono);
+        if (telefonoCulqi != null) {
+            Map<String, Object> cliente = new LinkedHashMap<>();
+            if (correo != null && !correo.isBlank()) {
+                cliente.put("email", correo);
+            }
+            if (nombres != null && !nombres.isBlank()) {
+                cliente.put("first_name", nombres);
+            }
+            if (apellidos != null && !apellidos.isBlank()) {
+                cliente.put("last_name", apellidos);
+            }
+            /* Culqi exige el telefono en client_details (error CNP0023). */
+            cliente.put("phone_number", telefonoCulqi);
             cuerpo.put("client_details", cliente);
+        } else {
+            log.debug("Sin telefono valido para la orden de Culqi; se omite client_details");
         }
 
         JsonNode respuesta = enviar("POST", "/orders", cuerpo);
@@ -255,6 +263,31 @@ public class CulqiService {
             }
         }
         return "Culqi rechazo la operacion (" + status + ")";
+    }
+
+    /**
+     * Normaliza el telefono al formato que exige Culqi para client_details:
+     * prefijo internacional, entre 6 y 14 caracteres (ej. +51987654321).
+     * Devuelve null si con el valor dado no se puede armar uno valido.
+     */
+    public static String formatearTelefono(String telefono) {
+        if (telefono == null) {
+            return null;
+        }
+        String limpio = telefono.replaceAll("[^0-9+]", "");
+        if (limpio.isEmpty()) {
+            return null;
+        }
+        if (limpio.startsWith("00")) {
+            limpio = "+" + limpio.substring(2);          // 0051...
+        } else if (limpio.startsWith("+")) {
+            // ya viene con prefijo internacional
+        } else if (limpio.startsWith("0")) {
+            limpio = "+51" + limpio.substring(1);        // 987654321 / (01)...
+        } else {
+            limpio = "+51" + limpio;                     // 987654321 sin cero
+        }
+        return (limpio.length() > 5 && limpio.length() < 15) ? limpio : null;
     }
 
     private static String recortar(String texto, int maximo) {

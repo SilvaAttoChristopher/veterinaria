@@ -1,7 +1,9 @@
 
 package com.example.veterinaria;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Field;
@@ -66,6 +68,25 @@ class CulqiServiceTest {
 
         assertTrue(servicio.autorizacionValida(null));
         assertTrue(servicio.autorizacionValida(basic("cualquiera", "cualquiera")));
+    }
+
+    @Test
+    void formatearTelefonoNormalizaAlFormatoQueExigeCulqi() {
+        /* Culqi acepta phone_number de 6 a 14 caracteres con prefijo +. */
+        assertEquals("+51987654321", CulqiService.formatearTelefono("987654321"));
+        assertEquals("+51987654321", CulqiService.formatearTelefono("0987654321"));
+        assertEquals("+51987654321", CulqiService.formatearTelefono("+51 987 654 321"));
+        assertEquals("+51987654321", CulqiService.formatearTelefono("0051987654321"));
+        assertEquals("+51912345678", CulqiService.formatearTelefono("912 345 678"));
+    }
+
+    @Test
+    void formatearTelefonoDescartaValoresInutiles() {
+        assertNull(CulqiService.formatearTelefono(null));
+        assertNull(CulqiService.formatearTelefono(""));
+        assertNull(CulqiService.formatearTelefono("   "));
+        assertNull(CulqiService.formatearTelefono("12"));      /* muy corto */
+        assertNull(CulqiService.formatearTelefono("9".repeat(20))); /* muy largo */
     }
 
     // ------------------------------------------------------------ helpers

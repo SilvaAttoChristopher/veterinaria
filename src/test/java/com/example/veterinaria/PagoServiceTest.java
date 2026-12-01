@@ -404,7 +404,7 @@ class PagoServiceTest {
         when(citaService.save(any(Cita.class))).thenReturn(guardada);
         when(pagoRepository.findFirstByCitaIdCitaOrderByFechaCreacionDesc(7L))
                 .thenReturn(Optional.empty());
-        when(culqiService.crearOrden(any(), any(), any(), any(), any(), any(), any()))
+        when(culqiService.crearOrden(any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(new CulqiService.OrdenInfo("ord_123", "pending"));
         when(pagoRepository.save(any(Pago.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -449,7 +449,7 @@ class PagoServiceTest {
 
         assertTrue(e.getMessage().contains("Yape QR"));
         verify(culqiService, never())
-                .crearOrden(any(), any(), any(), any(), any(), any(), any());
+                .crearOrden(any(), any(), any(), any(), any(), any(), any(), any());
         verify(pagoRepository, never()).save(any());
     }
 
