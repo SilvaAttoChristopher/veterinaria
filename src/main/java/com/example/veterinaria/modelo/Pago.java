@@ -1,9 +1,18 @@
 package com.example.veterinaria.modelo;
 
-import jakarta.persistence.*;
-import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
+import jakarta.validation.constraints.Size;
 
 /**
  * Registro de un pago contra la pasarela de Stripe. Cada cita que se agrega con
@@ -39,6 +48,11 @@ public class Pago {
     @Column(length = 255)
     private String stripePaymentIntentId;
 
+    /** id de la orden de pago de Culqi (ord_...), usada para pagar con Yape QR. */
+    @Size(max = 255)
+    @Column(unique = true, length = 255)
+    private String culqiOrderId;
+
     /** PENDIENTE, PAGADO, CANCELADO o FALLIDO. */
     @Size(max = 20)
     @Column(nullable = false, length = 20)
@@ -68,6 +82,9 @@ public class Pago {
 
     public String getStripePaymentIntentId() { return stripePaymentIntentId; }
     public void setStripePaymentIntentId(String stripePaymentIntentId) { this.stripePaymentIntentId = stripePaymentIntentId; }
+
+    public String getCulqiOrderId() { return culqiOrderId; }
+    public void setCulqiOrderId(String culqiOrderId) { this.culqiOrderId = culqiOrderId; }
 
     public String getEstado() { return estado; }
     public void setEstado(String estado) { this.estado = estado; }

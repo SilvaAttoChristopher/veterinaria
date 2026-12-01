@@ -13,6 +13,9 @@ public interface PagoRepository extends JpaRepository<Pago, Long> {
 
     Optional<Pago> findByStripeSessionId(String stripeSessionId);
 
+    /** Pago asociado a una orden de Culqi (Yape QR). */
+    Optional<Pago> findByCulqiOrderId(String culqiOrderId);
+
     /** Último pago registrado para una cita (se reutiliza al reintentar el pago). */
     Optional<Pago> findFirstByCitaIdCitaOrderByFechaCreacionDesc(Long idCita);
 

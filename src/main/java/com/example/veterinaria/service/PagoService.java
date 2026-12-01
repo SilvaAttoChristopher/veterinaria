@@ -31,8 +31,9 @@ import com.stripe.exception.StripeException;
  * Reglas de negocio de la pasarela de pagos.
  *
  * Flujo: al agendar una cita se crea primero con estado PENDIENTE_PAGO (reserva
- * el horario), se cobra con Stripe Checkout y sólo al confirmar el pago la cita
- * pasa a PROGRAMADA. Si el pago se abandona o se cancela, la reserva se libera.
+ * el horario), se cobra con Stripe Checkout o con Yape QR de Culqi y sólo al
+ * confirmar el pago la cita pasa a PROGRAMADA. Si el pago se abandona o se
+ * cancela, la reserva se libera.
  */
 @Service
 public class PagoService {
@@ -71,6 +72,9 @@ public class PagoService {
     @Autowired
     private StripeService stripeService;
 
+    @Autowired
+    private CulqiService culqiService;
+
     /**
      * Crea (o reintenta) el pago de una cita y devuelve la URL de Stripe Checkout.
      *
@@ -106,6 +110,96 @@ public class PagoService {
             throw new IllegalArgumentException("La cita debe indicar la mascota");
         }
 
+        Reserva reserva = prepararReserva(solicitud, idCliente);
+        Cita cita = reserva.cita();
+        Mascota mascota = reserva.mascota();
+        Servicio servicio = reserva.servicio();
+        Pago pago = reserva.pago();
+
+        Map<String, String> metadata = new HashMap<>();
+        metadata.put("idCita", String.valueOf(cita.getIdCita()));
+        metadata.put("idCliente", String.valueOf(idCliente));
+        if (pago.getIdPago() != null) {
+            metadata.put("idPago", String.valueOf(pago.getIdPago()));
+        }
+
+        StripeService.SesionCheckout sesion = stripeService.crearSesionCheckout(
+                servicio.getPrecio(),
+                "Cita: " + servicio.getNombre(),
+                String.format("%s - %s %s",
+                        mascota.getNombre(),
+                        cita.getFecha().format(FORMATO_FECHA),
+                        cita.getHora()),
+                mascota.getCliente() != null ? mascota.getCliente().getCorreo() : null,
+                metadata,
+                urlBase);
+
+        pago.setStripeSessionId(sesion.id());
+        Pago guardado = pagoRepository.save(pago);
+
+        return new SesionPago(guardado.getIdPago(), cita.getIdCita(),
+                sesion.id(), sesion.url(), servicio.getPrecio(), StripeService.MONEDA);
+    }
+
+    /**
+     * Crea (o reintenta) el pago de una cita con una orden de Culqi para pagar
+     * con Yape QR. No hay URL de redirección: el checkout embebido de Culqi
+     * muestra el código QR en la misma página.
+     *
+     * @param solicitud cita nueva, o bien una cita existente con idCita para
+     *                  reintentar el pago de una reserva pendiente.
+     * @param idCliente usuario autenticado que debe ser dueño de la mascota.
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public SesionPago crearOrdenCulqi(Cita solicitud, Long idCliente) {
+        if (!culqiService.configurado()) {
+            throw new IllegalStateException("La pasarela de pago no está configurada");
+        }
+        if (solicitud == null) {
+            throw new IllegalArgumentException("La cita debe indicar la mascota");
+        }
+
+        Reserva reserva = prepararReserva(solicitud, idCliente);
+        Cita cita = reserva.cita();
+        Mascota mascota = reserva.mascota();
+        Servicio servicio = reserva.servicio();
+        Pago pago = reserva.pago();
+        BigDecimal monto = servicio.getPrecio();
+
+        /* Las billeteras móviles (Yape/Plin) sólo aceptan S/ 6 a S/ 500. */
+        if (monto.compareTo(CulqiService.MINIMO_BILLETERA) < 0
+                || monto.compareTo(CulqiService.MAXIMO_BILLETERA) > 0) {
+            throw new IllegalArgumentException(
+                    "Yape QR sólo permite pagos de S/ 6 a S/ 500; elige otro medio de pago");
+        }
+
+        var cliente = mascota.getCliente();
+        String orden = "cita-" + cita.getIdCita() + "-" + System.currentTimeMillis();
+
+        CulqiService.OrdenInfo info = culqiService.crearOrden(
+                monto,
+                "Cita: " + servicio.getNombre(),
+                orden,
+                cliente != null ? cliente.getCorreo() : null,
+                cliente != null ? cliente.getNombres() : null,
+                cliente != null ? cliente.getApellidos() : null,
+                cliente != null ? cliente.getTelefono() : null,
+                VIGENCIA_RESERVA);
+
+        pago.setMoneda(CulqiService.MONEDA);
+        pago.setCulqiOrderId(info.id());
+        Pago guardado = pagoRepository.save(pago);
+
+        return new SesionPago(guardado.getIdPago(), cita.getIdCita(),
+                info.id(), null, monto, CulqiService.MONEDA);
+    }
+
+    /**
+     * Valida y crea (o recupera) la cita que reserva el horario, junto con su
+     * registro de pago en estado PENDIENTE. Es el paso común de ambos medios
+     * de pago: sólo cambia después quién cobra (Stripe o Culqi).
+     */
+    private Reserva prepararReserva(Cita solicitud, Long idCliente) {
         Cita cita;
         Mascota mascota;
         Servicio servicio;
@@ -168,39 +262,19 @@ public class PagoService {
             throw new IllegalStateException("La cita ya está pagada");
         }
 
-        BigDecimal monto = servicio.getPrecio();
-
         pago.setCita(cita);
-        pago.setMonto(monto);
+        pago.setMonto(servicio.getPrecio());
         pago.setMoneda(StripeService.MONEDA);
         pago.setEstado(PAGO_PENDIENTE);
         pago.setFechaCreacion(LocalDateTime.now());
         pago.setFechaPago(null);
+        /* Se limpian las referencias de un intento anterior: el nuevo medio de
+           pago (Stripe o Culqi) las vuelve a fijar al crear la sesión/orden. */
+        pago.setStripeSessionId(null);
         pago.setStripePaymentIntentId(null);
+        pago.setCulqiOrderId(null);
 
-        Map<String, String> metadata = new HashMap<>();
-        metadata.put("idCita", String.valueOf(cita.getIdCita()));
-        metadata.put("idCliente", String.valueOf(idCliente));
-        if (pago.getIdPago() != null) {
-            metadata.put("idPago", String.valueOf(pago.getIdPago()));
-        }
-
-        StripeService.SesionCheckout sesion = stripeService.crearSesionCheckout(
-                monto,
-                "Cita: " + servicio.getNombre(),
-                String.format("%s - %s %s",
-                        mascota.getNombre(),
-                        cita.getFecha().format(FORMATO_FECHA),
-                        cita.getHora()),
-                mascota.getCliente() != null ? mascota.getCliente().getCorreo() : null,
-                metadata,
-                urlBase);
-
-        pago.setStripeSessionId(sesion.id());
-        Pago guardado = pagoRepository.save(pago);
-
-        return new SesionPago(guardado.getIdPago(), cita.getIdCita(),
-                sesion.id(), sesion.url(), monto, StripeService.MONEDA);
+        return new Reserva(cita, mascota, servicio, pago);
     }
 
     /**
@@ -229,7 +303,37 @@ public class PagoService {
             return Optional.of(pago);
         }
 
-        return Optional.of(confirmar(pago, sesion));
+        return Optional.of(confirmar(pago, sesion.paymentIntent()));
+    }
+
+    /**
+     * Confirma (o cancela) el pago de una orden de Culqi consultando su estado
+     * real en el API. Idempotente, igual que el flujo de Stripe.
+     *
+     * @return el pago, vacío si la orden no corresponde a ningún pago.
+     */
+    @Transactional
+    public Optional<Pago> procesarPagoExitosoCulqi(String orderId) {
+        if (orderId == null || orderId.isBlank()) {
+            return Optional.empty();
+        }
+
+        Pago pago = pagoRepository.findByCulqiOrderId(orderId).orElse(null);
+        if (pago == null) {
+            return Optional.empty();
+        }
+        if (PAGO_PAGADO.equals(pago.getEstado())) {
+            return Optional.of(pago);
+        }
+
+        CulqiService.OrdenInfo orden = culqiService.consultarOrden(orderId);
+        if (CulqiService.ESTADO_PAGADA.equals(orden.estado())) {
+            confirmar(pago, null);
+        } else if (CulqiService.ESTADO_EXPIRADA.equals(orden.estado())) {
+            cancelar(pago);
+        }
+        /* "pending": el QR sigue abierto; se espera otro evento o consulta. */
+        return Optional.of(pago);
     }
 
     /** Libera una reserva cuyo pago se abandonó (y su sesión venció en Stripe). */
@@ -238,19 +342,21 @@ public class PagoService {
         if (sessionId == null || sessionId.isBlank()) {
             return;
         }
-        pagoRepository.findByStripeSessionId(sessionId).ifPresent(pago -> {
-            if (PAGO_PAGADO.equals(pago.getEstado())) {
-                return;
-            }
-            pago.setEstado(PAGO_CANCELADO);
-            pagoRepository.save(pago);
-            liberarCita(pago);
-        });
+        pagoRepository.findByStripeSessionId(sessionId).ifPresent(this::cancelar);
+    }
+
+    /** Libera una reserva cuya orden de Culqi expiró o fue descartada. */
+    @Transactional
+    public void cancelarPorOrden(String orderId) {
+        if (orderId == null || orderId.isBlank()) {
+            return;
+        }
+        pagoRepository.findByCulqiOrderId(orderId).ifPresent(this::cancelar);
     }
 
     /**
      * El cliente descartó una cita pendiente de pago: se cancela la reserva y se
-     * cierra la sesión de Stripe para que nadie pueda pagarla después.
+     * cierra la sesión de Culqi o de Stripe para que nadie pueda pagarla después.
      */
     @Transactional
     public void cancelarPorCita(Long idCita) {
@@ -262,6 +368,7 @@ public class PagoService {
             pago.setEstado(PAGO_CANCELADO);
             pagoRepository.save(pago);
             stripeService.expirarSesion(pago.getStripeSessionId());
+            culqiService.eliminarOrden(pago.getCulqiOrderId());
         }
     }
 
@@ -293,14 +400,47 @@ public class PagoService {
         }
     }
 
-    private Pago confirmar(Pago pago, StripeService.SesionInfo sesion) {
+    /** Resultado para la página de retorno tras pagar con Yape QR (Culqi). */
+    @Transactional
+    public ResultadoRetorno procesarRetornoCulqi(String orderId) {
+        if (orderId == null || orderId.isBlank()) {
+            return new ResultadoRetorno("DESCONOCIDO", null,
+                    "No se recibió la referencia del pago.");
+        }
+
+        try {
+            Optional<Pago> procesado = procesarPagoExitosoCulqi(orderId);
+            if (procesado.isEmpty()) {
+                return new ResultadoRetorno("DESCONOCIDO", null,
+                        "No encontramos el pago indicado.");
+            }
+
+            Pago pago = procesado.get();
+            Long idCita = pago.getCita().getIdCita();
+            if (PAGO_PAGADO.equals(pago.getEstado())) {
+                return new ResultadoRetorno(PAGO_PAGADO, idCita,
+                        "Pago confirmado. Tu cita quedó programada.");
+            }
+            if (PAGO_CANCELADO.equals(pago.getEstado())) {
+                return new ResultadoRetorno(PAGO_CANCELADO, idCita,
+                        "El tiempo para pagar con Yape terminó y la reserva fue liberada.");
+            }
+            return new ResultadoRetorno(PAGO_PENDIENTE, idCita,
+                    "El pago está en proceso; la cita se confirmará en cuanto Culqi lo apruebe.");
+        } catch (CulqiService.CulqiException e) {
+            return new ResultadoRetorno("DESCONOCIDO", null,
+                    "No pudimos verificar el pago con Culqi en este momento.");
+        }
+    }
+
+    private Pago confirmar(Pago pago, String paymentIntent) {
         Cita cita = pago.getCita();
         boolean citaCancelada = CITA_CANCELADA.equals(cita.getEstado());
 
         pago.setEstado(PAGO_PAGADO);
         pago.setFechaPago(LocalDateTime.now());
-        if (sesion.paymentIntent() != null && !sesion.paymentIntent().isBlank()) {
-            pago.setStripePaymentIntentId(sesion.paymentIntent());
+        if (paymentIntent != null && !paymentIntent.isBlank()) {
+            pago.setStripePaymentIntentId(paymentIntent);
         }
         pagoRepository.save(pago);
 
@@ -321,6 +461,16 @@ public class PagoService {
         notificacionService.save(notificacion);
 
         return pago;
+    }
+
+    /** Marca el pago como cancelado y libera la reserva asociada. */
+    private void cancelar(Pago pago) {
+        if (PAGO_PAGADO.equals(pago.getEstado())) {
+            return;
+        }
+        pago.setEstado(PAGO_CANCELADO);
+        pagoRepository.save(pago);
+        liberarCita(pago);
     }
 
     private void liberarCita(Pago pago) {
@@ -373,6 +523,10 @@ public class PagoService {
         /* Los administradores pueden gestionar citas de cualquier cliente. */
         return mascota.getCliente().getIdUsuario().equals(idCliente)
                 || Autorizacion.esAdmin();
+    }
+
+    /** Cita reservada y su registro de pago, listos para cobrar. */
+    private record Reserva(Cita cita, Mascota mascota, Servicio servicio, Pago pago) {
     }
 
     /** URL de pago devuelta al navegador para que se redirija a Stripe. */

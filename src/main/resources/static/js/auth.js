@@ -468,4 +468,8 @@ document.addEventListener('DOMContentLoaded', function() {
             Auth.logout();
         });
     });
+<<<<<<< HEAD
 });
+=======
+});
+>>>>>>> 6582a7a9a168f0ff5c55c940757fb2b6066936a1
