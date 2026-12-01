@@ -6,86 +6,88 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
-
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
+import java.util.Base64;
 
 import org.junit.jupiter.api.Test;
 
 import com.example.veterinaria.service.CulqiService;
 
-/** Verificación de la firma de los webhooks de Culqi (x-culqi-signature). */
+/**
+ * Verificación de la autenticación de los webhooks de Culqi.
+ *
+ * Culqi no firma los eventos (no hay HMAC): el panel permite activar
+ * "Autenticación" al crear el webhook y envía las credenciales como Basic Auth
+ * en la cabecera Authorization.
+ */
 class CulqiServiceTest {
 
-    private static final String SECRETO = "sk_test_1234567890";
-    private static final String PAYLOAD =
-            "{\"object\":\"event\",\"type\":\"order.status.changed\","
-                    + "\"data\":\"{\\\"id\\\":\\\"ord_test_1\\\"}\"}";
+    private static final String USUARIO = "vetweb";
+    private static final String CLAVE = "clave_secreta_123";
 
     @Test
-    void firmaValidaAceptaElHmacSha256DelPayload() {
-        CulqiService servicio = conSecreto(SECRETO);
+    void autorizacionValidaAceptaElBasicAuthCorrecto() {
+        CulqiService servicio = conCredenciales(USUARIO, CLAVE);
 
-        assertTrue(servicio.firmaValida(PAYLOAD, hmac(SECRETO, PAYLOAD)));
+        assertTrue(servicio.autorizacionValida(basic(USUARIO, CLAVE)));
     }
 
     @Test
-    void firmaValidaAceptaElPrefijoSha256DelHeader() {
-        CulqiService servicio = conSecreto(SECRETO);
+    void autorizacionValidaAceptaElValorSinElPrefijoBasic() {
+        CulqiService servicio = conCredenciales(USUARIO, CLAVE);
+        String sinPrefijo = Base64.getEncoder()
+                .encodeToString((USUARIO + ":" + CLAVE).getBytes(StandardCharsets.UTF_8));
 
-        assertTrue(servicio.firmaValida(PAYLOAD, "sha256=" + hmac(SECRETO, PAYLOAD)));
+        assertTrue(servicio.autorizacionValida(sinPrefijo));
     }
 
     @Test
-    void firmaValidaRechazaUnaFirmaDeOtroSecreto() {
-        CulqiService servicio = conSecreto(SECRETO);
+    void autorizacionValidaRechazaOtrasCredenciales() {
+        CulqiService servicio = conCredenciales(USUARIO, CLAVE);
 
-        assertFalse(servicio.firmaValida(PAYLOAD, hmac("otro_secreto", PAYLOAD)));
+        assertFalse(servicio.autorizacionValida(basic(USUARIO, "otra_clave")));
+        assertFalse(servicio.autorizacionValida(basic("otro_usuario", CLAVE)));
+        assertFalse(servicio.autorizacionValida(basic("admin", "admin")));
     }
 
     @Test
-    void firmaValidaRechazaUnPayloadModificado() {
-        CulqiService servicio = conSecreto(SECRETO);
-        String firma = hmac(SECRETO, PAYLOAD);
+    void autorizacionValidaRechazaSinCabecera() {
+        CulqiService servicio = conCredenciales(USUARIO, CLAVE);
 
-        assertFalse(servicio.firmaValida(PAYLOAD.replace("ord_test_1", "ord_test_2"), firma));
+        assertFalse(servicio.autorizacionValida(null));
+        assertFalse(servicio.autorizacionValida(""));
+        assertFalse(servicio.autorizacionValida("   "));
     }
 
     @Test
-    void sinSecretoConfiguradoNingunaFirmaEsValida() {
-        CulqiService servicio = new CulqiService(); /* webhook-secret vacío */
+    void sinAutenticacionConfiguradaSeAceptaCualquierLlamada() {
+        /* webhook-user / webhook-password vacíos: el endpoint sigue operativo
+           porque el pago sólo se confirma reconsultando la orden en Culqi. */
+        CulqiService servicio = new CulqiService();
 
-        assertFalse(servicio.firmaValida(PAYLOAD, hmac(SECRETO, PAYLOAD)));
-        assertFalse(servicio.firmaValida(PAYLOAD, ""));
+        assertTrue(servicio.autorizacionValida(null));
+        assertTrue(servicio.autorizacionValida(basic("cualquiera", "cualquiera")));
     }
 
     // ------------------------------------------------------------ helpers
 
-    private static CulqiService conSecreto(String secreto) {
+    private static CulqiService conCredenciales(String usuario, String clave) {
         CulqiService servicio = new CulqiService();
         try {
-            Field campo = CulqiService.class.getDeclaredField("webhookSecret");
-            campo.setAccessible(true);
-            campo.set(servicio, secreto);
+            Field usuarioCampo = CulqiService.class.getDeclaredField("webhookUser");
+            usuarioCampo.setAccessible(true);
+            usuarioCampo.set(servicio, usuario);
+
+            Field claveCampo = CulqiService.class.getDeclaredField("webhookPassword");
+            claveCampo.setAccessible(true);
+            claveCampo.set(servicio, clave);
         } catch (ReflectiveOperationException e) {
-            throw new AssertionError("No se pudo inyectar el secreto del webhook", e);
+            throw new AssertionError("No se pudieron inyectar las credenciales del webhook", e);
         }
         return servicio;
     }
 
-    private static String hmac(String secreto, String datos) {
-        try {
-            Mac mac = Mac.getInstance("HmacSHA256");
-            mac.init(new SecretKeySpec(secreto.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
-            byte[] digesto = mac.doFinal(datos.getBytes(StandardCharsets.UTF_8));
-            StringBuilder hex = new StringBuilder(digesto.length * 2);
-            for (byte b : digesto) {
-                hex.append(Character.forDigit((b >> 4) & 0xF, 16));
-                hex.append(Character.forDigit(b & 0xF, 16));
-            }
-            return hex.toString();
-        } catch (Exception e) {
-            throw new AssertionError("No se pudo calcular el HMAC", e);
-        }
+    private static String basic(String usuario, String clave) {
+        return "Basic " + Base64.getEncoder()
+                .encodeToString((usuario + ":" + clave).getBytes(StandardCharsets.UTF_8));
     }
 }

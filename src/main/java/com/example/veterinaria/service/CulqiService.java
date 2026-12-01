@@ -7,15 +7,12 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Map;
-
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -57,8 +54,11 @@ public class CulqiService {
     @Value("${culqi.public-key:}")
     private String publicKey;
 
-    @Value("${culqi.webhook-secret:}")
-    private String webhookSecret;
+    @Value("${culqi.webhook-user:}")
+    private String webhookUser;
+
+    @Value("${culqi.webhook-password:}")
+    private String webhookPassword;
 
     @Value("${culqi.rsa-id:}")
     private String rsaId;
@@ -77,9 +77,40 @@ public class CulqiService {
         return apiKey != null && !apiKey.isBlank();
     }
 
-    /** true si hay secreto para verificar la firma de los webhooks. */
-    public boolean webhookConfigurado() {
-        return webhookSecret != null && !webhookSecret.isBlank();
+    /**
+     * true si se definio usuario y clave para autenticar los webhooks. Culqi no
+     * firma los eventos: en el panel, al crear el webhook, se activa
+     * "Autenticacion" y el navegador de Culqi envia Basic Auth.
+     */
+    public boolean autenticacionWebhookConfigurada() {
+        return webhookUser != null && !webhookUser.isBlank()
+                && webhookPassword != null && !webhookPassword.isBlank();
+    }
+
+    /**
+     * Verifica la cabecera <code>Authorization</code> de un webhook. Si no hay
+     * autenticacion configurada se acepta cualquier llamada: igual el pago solo
+     * se confirma si, al procesar el evento, la orden aparece pagada en el API de
+     * Culqi (reconsulta con la llave privada), de modo que un evento falsificado
+     * no puede marcar un pago.
+     */
+    public boolean autorizacionValida(String headerAuthorization) {
+        if (!autenticacionWebhookConfigurada()) {
+            return true;
+        }
+        if (headerAuthorization == null || headerAuthorization.isBlank()) {
+            return false;
+        }
+
+        String recibida = headerAuthorization.trim();
+        if (recibida.toLowerCase().startsWith("basic ")) {
+            recibida = recibida.substring("basic ".length()).trim();
+        }
+        String esperada = Base64.getEncoder().encodeToString(
+                (webhookUser + ":" + webhookPassword).getBytes(StandardCharsets.UTF_8));
+
+        return MessageDigest.isEqual(esperada.getBytes(StandardCharsets.UTF_8),
+                recibida.getBytes(StandardCharsets.UTF_8));
     }
 
     /** Llave publica para el checkout embebido (nunca es secreta). */
@@ -155,25 +186,6 @@ public class CulqiService {
         }
     }
 
-    /**
-     * Verifica la firma del webhook (<code>x-culqi-signature</code>) con un
-     * HMAC-SHA256 del payload usando la llave privada.
-     */
-    public boolean firmaValida(String payload, String firma) {
-        if (!webhookConfigurado() || payload == null || firma == null || firma.isBlank()) {
-            return false;
-        }
-
-        String recibida = firma.trim().toLowerCase();
-        if (recibida.startsWith("sha256=")) {
-            recibida = recibida.substring("sha256=".length());
-        }
-
-        byte[] esperada = hmacSha256(webhookSecret, payload).getBytes(StandardCharsets.UTF_8);
-        byte[] recibidaBytes = recibida.getBytes(StandardCharsets.UTF_8);
-        return MessageDigest.isEqual(esperada, recibidaBytes);
-    }
-
     private JsonNode enviar(String metodo, String path, Map<String, Object> cuerpo) {
         if (!configurado()) {
             throw new CulqiException("La pasarela de pago no esta configurada");
@@ -231,22 +243,6 @@ public class CulqiService {
             }
         }
         return "Culqi rechazo la operacion (" + status + ")";
-    }
-
-    private static String hmacSha256(String secreto, String datos) {
-        try {
-            Mac mac = Mac.getInstance("HmacSHA256");
-            mac.init(new SecretKeySpec(secreto.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
-            byte[] digesto = mac.doFinal(datos.getBytes(StandardCharsets.UTF_8));
-            StringBuilder hex = new StringBuilder(digesto.length * 2);
-            for (byte b : digesto) {
-                hex.append(Character.forDigit((b >> 4) & 0xF, 16));
-                hex.append(Character.forDigit(b & 0xF, 16));
-            }
-            return hex.toString();
-        } catch (GeneralSecurityException e) {
-            throw new CulqiException("No se pudo verificar la firma del webhook", e);
-        }
     }
 
     private static String recortar(String texto, int maximo) {

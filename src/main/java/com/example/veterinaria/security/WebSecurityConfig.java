@@ -41,7 +41,8 @@ public class WebSecurityConfig {
                         .requestMatchers("/", "/staff", "/index.html", "/favicon.ico").permitAll()
                         .requestMatchers("/css/**", "/js/**", "/imagenes/**", "/pages/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/registro").permitAll()
-                        /* Webhooks de Stripe y Culqi: los llaman con su firma, sin sesión. */
+                        /* Webhooks de Stripe y Culqi: sin sesión propia; Stripe
+                           envía su firma y Culqi su Basic Auth (opcional). */
                         .requestMatchers(HttpMethod.POST, "/api/pagos/webhook").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/pagos/culqi/webhook").permitAll()
                         .requestMatchers("/error").permitAll()

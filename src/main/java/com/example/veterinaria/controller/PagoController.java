@@ -33,7 +33,7 @@ import tools.jackson.databind.ObjectMapper;
  *  - POST /api/pagos/checkout        : crea la reserva y devuelve la URL de Stripe.
  *  - POST /api/pagos/webhook         : recibe los eventos de Stripe (firma verificada).
  *  - POST /api/pagos/culqi/checkout  : crea la reserva y la orden de Culqi (Yape QR).
- *  - POST /api/pagos/culqi/webhook   : recibe los eventos de Culqi (firma verificada).
+ *  - POST /api/pagos/culqi/webhook   : recibe los eventos de Culqi (Basic Auth opcional).
  *  - GET  /api/pagos/culqi/estado/{id}: estado de la orden, para el polling del QR.
  */
 @RestController
@@ -182,25 +182,23 @@ public class PagoController {
     }
 
     /**
-     * Webhook de Culqi: la confirmación definitiva del pago (evento
-     * order.status.changed) llega por acá. La página de éxito y el polling del
-     * QR también verifican, pero el webhook es quien garantiza que ningún pago
-     * quede sin registrar aunque el navegador no vuelva.
+     * Webhook de Culqi: la confirmacion definitiva del pago (evento
+     * order.status.changed) llega por aca. Culqi no firma los eventos; si en el
+     * panel se activo la autenticacion, se verifica el Basic Auth. Aun sin
+     * autenticacion el evento no alcanza para confirmar un pago: al procesarlo se
+     * reconsulta la orden en el API de Culqi con la llave privada. La pagina de
+     * exito y el polling del QR hacen la misma verificacion, de modo que el
+     * webhook es quien garantiza que ningun pago quede sin registrar aunque el
+     * navegador no vuelva.
      */
     @PostMapping("/culqi/webhook")
     public ResponseEntity<?> webhookCulqi(
             @RequestBody String payload,
-            @RequestHeader(value = "x-culqi-signature", required = false) String firma) {
+            @RequestHeader(value = "Authorization", required = false) String autorizacion) {
 
-        if (!culqiService.webhookConfigurado()) {
-            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                    .body(Map.of("mensaje", "Webhook no configurado"));
-        }
-        if (firma == null || firma.isBlank()) {
-            return ResponseEntity.badRequest().body(Map.of("mensaje", "Firma ausente"));
-        }
-        if (!culqiService.firmaValida(payload, firma)) {
-            return ResponseEntity.badRequest().body(Map.of("mensaje", "Firma inválida"));
+        if (!culqiService.autorizacionValida(autorizacion)) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("mensaje", "Autenticación inválida"));
         }
 
         String tipo = leer(payload, "/type");
